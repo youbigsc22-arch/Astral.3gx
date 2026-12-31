@@ -4,6 +4,8 @@
 
 namespace CTRPluginFramework
 {
+    static float g_CoordSpeed = 8.0f;
+
     void CameraControl(MenuEntry *entry)
     {
         if (!Process::CheckAddress(0x32018440))
@@ -54,12 +56,56 @@ namespace CTRPluginFramework
             Process::Write32(0x006E63F4, 0xE3A0104C);
     }
 
+    void CoordinateModifierCirclePad(MenuEntry *entry)
+    {
+        u32 ptr = 0;
+
+        if (!Process::Read32(0x00AA7994, ptr) || !Process::CheckAddress(ptr))
+            return;
+
+        float val = 0.0f;
+
+        if (Controller::IsKeyDown(Key::CPadRight))
+        {
+            if (Process::ReadFloat(ptr + 0x14, val))
+                Process::WriteFloat(ptr + 0x14, val + g_CoordSpeed);
+        }
+        if (Controller::IsKeyDown(Key::CPadLeft))
+        {
+            if (Process::ReadFloat(ptr + 0x14, val))
+                Process::WriteFloat(ptr + 0x14, val - g_CoordSpeed);
+        }
+        if (Controller::IsKeyDown(Key::CPadUp))
+        {
+            if (Process::ReadFloat(ptr + 0x1C, val))
+                Process::WriteFloat(ptr + 0x1C, val - g_CoordSpeed);
+        }
+        if (Controller::IsKeyDown(Key::CPadDown))
+        {
+            if (Process::ReadFloat(ptr + 0x1C, val))
+                Process::WriteFloat(ptr + 0x1C, val + g_CoordSpeed);
+        }
+    }
+
+    void SetCoordSpeed(MenuEntry *entry)
+    {
+        Keyboard kb("Entrez la vitesse de deplacement\n(Defaut : 8.0)");
+        float input = g_CoordSpeed;
+
+        if (kb.Open(input, g_CoordSpeed) == 0)
+        {
+            if (input > 0.0f)
+                g_CoordSpeed = input;
+        }
+    }
+
     void InitMenu(PluginMenu &menu)
     {
         menu += new MenuEntry("Camera Hijack (A/B/X/Y)", CameraControl);
         menu += new MenuEntry("Aller a l'Ile (Maintenir R)", GoToIsland);
         menu += new MenuEntry("Retour au Village (Maintenir L)", ReturnToTown);
         menu += new MenuEntry("NPC disparaît (Haut/Bas)", NPCDisappear);
+        menu += new MenuEntry("Deplacement Coordonnees (Stick)", CoordinateModifierCirclePad, SetCoordSpeed);
     }
 
     int main(void)
