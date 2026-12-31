@@ -110,7 +110,7 @@ namespace CTRPluginFramework
 
     int main(void)
     {
-        PluginMenu *menu = new PluginMenu("ACNL Plugin", 1, 0, 0);
+        PluginMenu *menu = new PluginMenu("{セッション V - | 1 | 0 | 0 }", 0, 0, 0);
         menu->SynchronizeWithFrame(true);
 
         InitMenu(*menu);
