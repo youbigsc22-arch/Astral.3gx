@@ -43,11 +43,23 @@ namespace CTRPluginFramework
         }
     }
 
+    void NPCDisappear(MenuEntry *entry)
+    {
+        if (!Process::CheckAddress(0x006E63F4))
+            return;
+
+        if (Controller::IsKeyDown(Key::DPadUp))
+            Process::Write32(0x006E63F4, 0xE3A0101B);
+        else if (Controller::IsKeyDown(Key::DPadDown))
+            Process::Write32(0x006E63F4, 0xE3A0104C);
+    }
+
     void InitMenu(PluginMenu &menu)
     {
         menu += new MenuEntry("Camera Hijack (A/B/X/Y)", CameraControl);
         menu += new MenuEntry("Aller a l'Ile (Maintenir R)", GoToIsland);
         menu += new MenuEntry("Retour au Village (Maintenir L)", ReturnToTown);
+        menu += new MenuEntry("NPC disparaît (Haut/Bas)", NPCDisappear);
     }
 
     int main(void)
