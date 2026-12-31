@@ -92,7 +92,7 @@ namespace CTRPluginFramework
         Keyboard kb("Entrez la vitesse de deplacement\n(Defaut : 8.0)");
         float input = g_CoordSpeed;
 
-        if (kb.Open(input, g_CoordSpeed) == 0)
+        if (kb.Open(input) == 0)
         {
             if (input > 0.0f)
                 g_CoordSpeed = input;
@@ -104,13 +104,13 @@ namespace CTRPluginFramework
         menu += new MenuEntry("Camera Hijack (A/B/X/Y)", CameraControl);
         menu += new MenuEntry("Aller a l'Ile (Maintenir R)", GoToIsland);
         menu += new MenuEntry("Retour au Village (Maintenir L)", ReturnToTown);
-        menu += new MenuEntry("NPC disparaît (Haut/Bas)", NPCDisappear);
+        menu += new MenuEntry("NPC disparait (Haut/Bas)", NPCDisappear);
         menu += new MenuEntry("Deplacement Coordonnees (Stick)", CoordinateModifierCirclePad, SetCoordSpeed);
     }
 
     int main(void)
     {
-        PluginMenu *menu = new PluginMenu("{セッション V - | 1 | 0 | 0 }", 0, 0, 0);
+        PluginMenu *menu = new PluginMenu("{\xE3\x82\xBB\xE3\x83\x83\xE3\x82\xB7\xE3\x83\xA7\xE3\x83\xB3 V - | 1 | 0 | 0 }", 0, 0, 0);
         menu->SynchronizeWithFrame(true);
 
         InitMenu(*menu);
