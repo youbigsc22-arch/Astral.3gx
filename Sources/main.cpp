@@ -101,11 +101,11 @@ namespace CTRPluginFramework
 
     void InitMenu(PluginMenu &menu)
     {
-        menu += new MenuEntry("カメラ操作 (A/B/X/Y)", CameraControl);
-        menu += new MenuEntry("南の島へ移動 (R長押し)", GoToIsland);
-        menu += new MenuEntry("村へ戻る (L長押し)", ReturnToTown);
-        menu += new MenuEntry("NPC消去 (十字キー上下)", NPCDisappear);
-        menu += new MenuEntry("座標移動 (スライドパッド)", CoordinateModifierCirclePad, SetCoordSpeed);
+        menu += new MenuEntry("カメラ操作 (A/B/X/Y)";
+        menu += new MenuEntry("南の島へ移動 (R長押し)";
+        menu += new MenuEntry("村へ戻る (L長押し)";
+        menu += new MenuEntry("NPC消去 (十字キー上下)";
+        menu += new MenuEntry("座標移動 (スライドパッド)";
     }
 
     int main(void)
