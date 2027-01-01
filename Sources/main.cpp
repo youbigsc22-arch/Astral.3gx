@@ -31,7 +31,7 @@ namespace CTRPluginFramework
             OSD::Notify("Detected attempt of ACNL exploit");
             size = 0x1AC;
         }
-        ((void(*)(u8, void*, u32, u32, u32))g_Packet81Hook.callCode)(arg0, buffer, size, arg3, arg4);
+        Hook::GetContext().OriginalFunction<void>(arg0, buffer, size, arg3, arg4);
     }
 
     u32 SearchPattern(u32 startAddr, u32 size, const u8 *pattern, size_t patSize)
@@ -245,10 +245,9 @@ namespace CTRPluginFramework
         {
             Keyboard roomKb("部屋IDを入力 (0〜255)");
             roomKb.IsHexadecimal(true);
-            roomKb.Open(g_RoomID, g_RoomID);
-        }
-    }
-
+roomKb.Open(g_RoomID, g_RoomID);
+}
+}
 void LightSwitchControl(MenuEntry *entry)
 {
 const u32 TargetAddress = 0x00190EA8;
