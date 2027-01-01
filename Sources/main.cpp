@@ -89,10 +89,10 @@ namespace CTRPluginFramework
 
     void SetCoordSpeed(MenuEntry *entry)
     {
-        Keyboard kb("Entrez la vitesse de deplacement\n(Defaut : 8.0)");
+        Keyboard kb("移動速度を入力してください\n(デフォルト: 8.0)");
         float input = g_CoordSpeed;
 
-        if (kb.Open(input, g_CoordSpeed) == 0)
+        if (kb.Open(input) == 0)
         {
             if (input > 0.0f)
                 g_CoordSpeed = input;
@@ -101,16 +101,16 @@ namespace CTRPluginFramework
 
     void InitMenu(PluginMenu &menu)
     {
-        menu += new MenuEntry("Camera Hijack (A/B/X/Y)", CameraControl);
-        menu += new MenuEntry("Aller a l'Ile (Maintenir R)", GoToIsland);
-        menu += new MenuEntry("Retour au Village (Maintenir L)", ReturnToTown);
-        menu += new MenuEntry("NPC disparaît (Haut/Bas)", NPCDisappear);
-        menu += new MenuEntry("Deplacement Coordonnees (Stick)", CoordinateModifierCirclePad, SetCoordSpeed);
+        menu += new MenuEntry("カメラ操作 (A/B/X/Y)", CameraControl);
+        menu += new MenuEntry("南の島へ移動 (R長押し)", GoToIsland);
+        menu += new MenuEntry("村へ戻る (L長押し)", ReturnToTown);
+        menu += new MenuEntry("NPC消去 (十字キー上下)", NPCDisappear);
+        menu += new MenuEntry("座標移動 (スライドパッド)", CoordinateModifierCirclePad, SetCoordSpeed);
     }
 
     int main(void)
     {
-        PluginMenu *menu = new PluginMenu("Plugin セッション V", 1, 0, 0);
+        PluginMenu *menu = new PluginMenu("セッション V1", 0, 0, 0);
         menu->SynchronizeWithFrame(true);
 
         InitMenu(*menu);
