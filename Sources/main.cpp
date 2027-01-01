@@ -25,7 +25,6 @@ namespace CTRPluginFramework
     }
 
     void Packet0x81HandlerHook(u8 arg0, void *buffer, u32 size, u32 arg3, u32 arg4)
-        void Packet0x81HandlerHook(u8 arg0, void *buffer, u32 size, u32 arg3, u32 arg4)
     {
         if (size > 0x1AC)
         {
@@ -187,6 +186,7 @@ namespace CTRPluginFramework
             Process::Write32(0x005B5E90, 0xE3A00000);
         }
     }
+
     void ApplyLightRGB(u32 param_1, u32 r, u32 g, u32 b)
     {
         if (!Process::CheckAddress(param_1 + 0x18)) return;
@@ -249,56 +249,53 @@ namespace CTRPluginFramework
         }
     }
 
-    void LightSwitchControl(MenuEntry *entry)
-    {
-        const u32 TargetAddress = 0x00190EA8;
-        const u32 PatchAddress = 0x001E7AD8;
-        static bool lightState = false;
-        if (!Process::CheckAddress(TargetAddress) || !Process::CheckAddress(PatchAddress)) return;
-
-        if (entry->WasJustActivated())
-        {
-            u32 val = 0;
-            Process::Read32(TargetAddress, val);
-            Process::Write32(TargetAddress, val + 0x146);
-            Process::Write32(PatchAddress, 0xE3A00000);
-        }
-        if (Controller::IsKeysPressed(Key::L | Key::DPadLeft))
-        {
-            lightState = !lightState;
-            if (lightState && g_LightColor != 3) LightSwitchONColor(g_RoomID, g_LightColor);
-            else LightSwitchOFFColor(g_RoomID);
-        }
-        if (!entry->IsActivated())
-        {
-            lightState = false;
-            u32 val = 0;
-            Process::Read32(TargetAddress, val);
-            Process::Write32(TargetAddress, val - 0x146);
-            Process::Write32(PatchAddress, 0x05960028);
-        }
-    }
-
-    void InitMenu(PluginMenu &menu)
-    {
-        menu += new MenuEntry("カメラ操作 (A/B/X/Y)", CameraControl);
-        menu += new MenuEntry("南の島へ移動 (R長押し)", GoToIsland);
-        menu += new MenuEntry("村へ戻る (L長押し)", ReturnToTown);
-        menu += new MenuEntry("NPC消去 (十字キー上下)", NPCDisappear);
-        menu += new MenuEntry("座標移動 (スライドパッド)", CoordinateModifierCirclePad, SetCoordSpeed);
-        menu += new MenuEntry("特殊パッチ JPN (Start+上 / Y)", CustomPatchJPN);
-        menu += new MenuEntry("照明RGBカラー切替 (L+左)", LightSwitchControl, LightSwitchSettings);
-    }
-
-    int main(void)
-    {
-        PluginMenu *menu = new PluginMenu("セッション V1", 1, 0, 0, "");
-        menu->SynchronizeWithFrame(true);
-        BackupOriginalValues();
-        InstallPretendoAndAntiCrash();
-        InitMenu(*menu);
-        menu->Run();
-        RestoreOriginalValues();
-        return 0;
-    }
+void LightSwitchControl(MenuEntry *entry)
+{
+const u32 TargetAddress = 0x00190EA8;
+const u32 PatchAddress = 0x001E7AD8;
+static bool lightState = false;
+if (!Process::CheckAddress(TargetAddress) || !Process::CheckAddress(PatchAddress)) return;
+if (entry->WasJustActivated())
+{
+u32 val = 0;
+Process::Read32(TargetAddress, val);
+Process::Write32(TargetAddress, val + 0x146);
+Process::Write32(PatchAddress, 0xE3A00000);
+}
+if (Controller::IsKeysPressed(Key::L | Key::DPadLeft))
+{
+lightState = !lightState;
+if (lightState && g_LightColor != 3) LightSwitchONColor(g_RoomID, g_LightColor);
+else LightSwitchOFFColor(g_RoomID);
+}
+if (!entry->IsActivated())
+{
+lightState = false;
+u32 val = 0;
+Process::Read32(TargetAddress, val);
+Process::Write32(TargetAddress, val - 0x146);
+Process::Write32(PatchAddress, 0x05960028);
+}
+}
+void InitMenu(PluginMenu &menu)
+{
+menu += new MenuEntry("カメラ操作 (A/B/X/Y)", CameraControl);
+menu += new MenuEntry("南の島へ移動 (R長押し)", GoToIsland);
+menu += new MenuEntry("村へ戻る (L長押し)", ReturnToTown);
+menu += new MenuEntry("NPC消去 (十字キー上下)", NPCDisappear);
+menu += new MenuEntry("座標移動 (スライドパッド)", CoordinateModifierCirclePad, SetCoordSpeed);
+menu += new MenuEntry("特殊パッチ JPN (Start+上 / Y)", CustomPatchJPN);
+menu += new MenuEntry("照明RGBカラー切替 (L+左)", LightSwitchControl, LightSwitchSettings);
+}
+int main(void)
+{
+PluginMenu *menu = new PluginMenu("セッション V1", 1, 0, 0, "");
+menu->SynchronizeWithFrame(true);
+BackupOriginalValues();
+InstallPretendoAndAntiCrash();
+InitMenu(*menu);
+menu->Run();
+RestoreOriginalValues();
+return 0;
+}
 }
