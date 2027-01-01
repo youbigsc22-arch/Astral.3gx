@@ -6,9 +6,42 @@ namespace CTRPluginFramework
 {
     static float g_CoordSpeed = 8.0f;
 
+    static u32 orig_61A2F8 = 0;
+    static u32 orig_75DFD0 = 0;
+    static u32 orig_6E63F4 = 0;
+    static bool backupDone = false;
+
+    void BackupOriginalValues(void)
+    {
+        if (backupDone)
+            return;
+
+        if (Process::CheckAddress(0x0061A2F8))
+            Process::Read32(0x0061A2F8, orig_61A2F8);
+        if (Process::CheckAddress(0x0075DFD0))
+            Process::Read32(0x0075DFD0, orig_75DFD0);
+        if (Process::CheckAddress(0x006E63F4))
+            Process::Read32(0x006E63F4, orig_6E63F4);
+
+        backupDone = true;
+    }
+
+    void RestoreOriginalValues(void)
+    {
+        if (!backupDone)
+            return;
+
+        if (orig_61A2F8 != 0 && Process::CheckAddress(0x0061A2F8))
+            Process::Write32(0x0061A2F8, orig_61A2F8);
+        if (orig_75DFD0 != 0 && Process::CheckAddress(0x0075DFD0))
+            Process::Write32(0x0075DFD0, orig_75DFD0);
+        if (orig_6E63F4 != 0 && Process::CheckAddress(0x006E63F4))
+            Process::Write32(0x006E63F4, orig_6E63F4);
+    }
+
     void CameraControl(MenuEntry *entry)
     {
-        if (!Process::CheckAddress(0x32018440))
+        if (!entry->IsActivated() || !Process::CheckAddress(0x32018440))
             return;
 
         if (Controller::IsKeyDown(Key::A))
@@ -23,6 +56,9 @@ namespace CTRPluginFramework
 
     void GoToIsland(MenuEntry *entry)
     {
+        if (!entry->IsActivated())
+            return;
+
         if (Controller::IsKeyDown(Key::R))
         {
             if (Process::CheckAddress(0x32007978) && Process::CheckAddress(0x0061A2F8))
@@ -35,6 +71,9 @@ namespace CTRPluginFramework
 
     void ReturnToTown(MenuEntry *entry)
     {
+        if (!entry->IsActivated())
+            return;
+
         if (Controller::IsKeyDown(Key::L))
         {
             if (Process::CheckAddress(0x32007978) && Process::CheckAddress(0x0075DFD0))
@@ -47,7 +86,7 @@ namespace CTRPluginFramework
 
     void NPCDisappear(MenuEntry *entry)
     {
-        if (!Process::CheckAddress(0x006E63F4))
+        if (!entry->IsActivated() || !Process::CheckAddress(0x006E63F4))
             return;
 
         if (Controller::IsKeyDown(Key::DPadUp))
@@ -58,9 +97,15 @@ namespace CTRPluginFramework
 
     void CoordinateModifierCirclePad(MenuEntry *entry)
     {
+        if (!entry->IsActivated() || !Process::CheckAddress(0x00AA7994))
+            return;
+
         u32 ptr = 0;
 
-        if (!Process::Read32(0x00AA7994, ptr) || !Process::CheckAddress(ptr))
+        if (!Process::Read32(0x00AA7994, ptr) || ptr < 0x08000000 || ptr > 0x40000000)
+            return;
+
+        if (!Process::CheckAddress(ptr + 0x1C))
             return;
 
         float val = 0.0f;
@@ -113,10 +158,13 @@ namespace CTRPluginFramework
         PluginMenu *menu = new PluginMenu("セッション V1", 1, 0, 0, "");
         menu->SynchronizeWithFrame(true);
 
+        BackupOriginalValues();
+        menu->OnClosing = RestoreOriginalValues;
+
         InitMenu(*menu);
         menu->Run();
 
-        delete menu;
+        RestoreOriginalValues();
         return 0;
     }
 }
