@@ -31,7 +31,8 @@ namespace CTRPluginFramework
             OSD::Notify("Detected attempt of ACNL exploit");
             size = 0x1AC;
         }
-        Hook::GetContext().OriginalFunction<void>(arg0, buffer, size, arg3, arg4);
+                g_Packet81Hook.GetContext().OriginalFunction<void>(arg0, buffer, size, arg3, arg4);
+
     }
 
     u32 SearchPattern(u32 startAddr, u32 size, const u8 *pattern, size_t patSize)
