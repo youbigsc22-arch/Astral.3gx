@@ -25,13 +25,14 @@ namespace CTRPluginFramework
     }
 
     void Packet0x81HandlerHook(u8 arg0, void *buffer, u32 size, u32 arg3, u32 arg4)
+        void Packet0x81HandlerHook(u8 arg0, void *buffer, u32 size, u32 arg3, u32 arg4)
     {
         if (size > 0x1AC)
         {
             OSD::Notify("Detected attempt of ACNL exploit");
             size = 0x1AC;
         }
-        g_Packet81Hook.OriginalFunction<void>(arg0, buffer, size, arg3, arg4);
+        ((void(*)(u8, void*, u32, u32, u32))g_Packet81Hook.callCode)(arg0, buffer, size, arg3, arg4);
     }
 
     u32 SearchPattern(u32 startAddr, u32 size, const u8 *pattern, size_t patSize)
