@@ -110,7 +110,7 @@ namespace CTRPluginFramework
 
     int main(void)
     {
-        PluginMenu *menu = new PluginMenu("セッション V1", 0, 0, 0);
+        PluginMenu *menu = new PluginMenu("Plugin セッション V", 0, 0, 0);
         menu->SynchronizeWithFrame(true);
 
         InitMenu(*menu);
