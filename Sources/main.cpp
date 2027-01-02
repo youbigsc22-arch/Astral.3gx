@@ -4,7 +4,7 @@
 #include <vector>
 #include <string>
 
-namespace CTRPluginFramework
+namespace CTRPluginFramework 
 {
     void InstallPretendoAndAntiCrash(void);
     void DisablePretendoAndAntiCrash(void);
