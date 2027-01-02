@@ -17,6 +17,7 @@ namespace CTRPluginFramework
     static bool patchesInstalled = false;
     static u32 g_BlackScreenDelaySeconds = 2;
     static bool g_RequireRButtonForBlackScreen = true;
+    static bool g_IsBlackScreenActive = false;
     static MenuEntry *g_CameraEntry = nullptr;
 
     bool IsGameReady(void)
@@ -31,6 +32,19 @@ namespace CTRPluginFramework
         return (ptr >= 0x08000000 && ptr < 0x40000000 && Process::CheckAddress(ptr));
     }
 
+    bool DrawBlackScreenOverlay(const Screen &screen)
+    {
+        if (!g_IsBlackScreenActive)
+            return false;
+
+        if (screen.IsTop)
+            screen.DrawRect(0, 0, 400, 240, Color::Black, true);
+        else
+            screen.DrawRect(0, 0, 320, 240, Color::Black, true);
+
+        return true;
+    }
+
     void BackupOriginalValues(void)
     {
         if (backupDone) return;
@@ -42,6 +56,8 @@ namespace CTRPluginFramework
 
     void SafeCleanupOnExit(void)
     {
+        g_IsBlackScreenActive = false;
+        OSD::Stop(DrawBlackScreenOverlay);
         g_CameraEntry = nullptr;
         patchesInstalled = false;
         backupDone = false;
@@ -173,36 +189,49 @@ namespace CTRPluginFramework
     void BlackScreenDiveCheat(MenuEntry *entry)
     {
         static Clock timer;
-        static bool isBlackScreenActive = false;
 
         if (!entry || !entry->IsActivated() || !IsGameReady())
         {
-            isBlackScreenActive = false;
+            if (g_IsBlackScreenActive)
+            {
+                g_IsBlackScreenActive = false;
+                OSD::Stop(DrawBlackScreenOverlay);
+            }
             return;
         }
 
         u32 playerPtr = 0;
         if (!Process::Read32(0x00AA7994, playerPtr) || playerPtr < 0x30000000 || playerPtr > 0x38000000)
         {
-            isBlackScreenActive = false;
+            if (g_IsBlackScreenActive)
+            {
+                g_IsBlackScreenActive = false;
+                OSD::Stop(DrawBlackScreenOverlay);
+            }
             return;
         }
 
         const u32 animIdAddr = playerPtr + 0x1A4;
         const u32 subAnimAddr = playerPtr + 0x8CC;
         const u32 networkSyncAddr = playerPtr + 0x1A8;
+        const u32 soloScreenAddr = 0x3309A70C;
 
         if (!Process::CheckAddress(animIdAddr) || !Process::CheckAddress(subAnimAddr) || !Process::CheckAddress(networkSyncAddr))
         {
-            isBlackScreenActive = false;
+            if (g_IsBlackScreenActive)
+            {
+                g_IsBlackScreenActive = false;
+                OSD::Stop(DrawBlackScreenOverlay);
+            }
             return;
         }
 
         if (Controller::IsKeysDown(Key::Start | Key::B))
         {
-            if (isBlackScreenActive)
+            if (g_IsBlackScreenActive)
             {
-                isBlackScreenActive = false;
+                g_IsBlackScreenActive = false;
+                OSD::Stop(DrawBlackScreenOverlay);
                 Process::Write16(animIdAddr, 0x0000);
                 Process::Write16(subAnimAddr, 0x0000);
                 OSD::Notify("ブラックアウトを解除しました");
@@ -215,24 +244,28 @@ namespace CTRPluginFramework
             ? Controller::IsKeysDown(Key::R | Key::B)
             : Controller::IsKeyDown(Key::B);
 
-        if (triggerPressed && !isBlackScreenActive)
+        if (triggerPressed && !g_IsBlackScreenActive)
         {
             timer.Restart();
-            isBlackScreenActive = true;
-            OSD::Notify("マルチ同期ブラックアウト開始");
+            g_IsBlackScreenActive = true;
+            OSD::Run(DrawBlackScreenOverlay);
+            OSD::Notify("ブラックアウト開始 (ソロ・マルチ対応)");
         }
 
-        if (isBlackScreenActive)
+        if (g_IsBlackScreenActive)
         {
             if (!timer.HasTimePassed(Seconds(static_cast<float>(g_BlackScreenDelaySeconds))))
             {
                 Process::Write16(animIdAddr, 0x2100);
                 Process::Write16(subAnimAddr, 0x7233);
                 Process::Write8(networkSyncAddr, 0x06);
+                if (Process::CheckAddress(soloScreenAddr))
+                    Process::Write32(soloScreenAddr, 0x00017233);
             }
             else
             {
-                isBlackScreenActive = false;
+                g_IsBlackScreenActive = false;
+                OSD::Stop(DrawBlackScreenOverlay);
                 Process::Write16(animIdAddr, 0x0000);
                 Process::Write16(subAnimAddr, 0x0000);
                 OSD::Notify("ブラックアウト終了");
@@ -243,35 +276,33 @@ namespace CTRPluginFramework
     void OnProcessStart(void)
     {
         if (!patchesInstalled && IsGameReady())
-        {
-            BackupOriginalValues();
-            InstallPretendoAndAntiCrash();
-            patchesInstalled = true;
-        }
-    }
-
-    void InitMenu(PluginMenu &menu)
-    {
-        g_CameraEntry = new MenuEntry("カメラ操作 (A/B/X/Y)", CameraControl);
-        menu += g_CameraEntry;
-        menu += new MenuEntry("南の島へ移動 (R長押し)", GoToIsland);
-        menu += new MenuEntry("村へ戻る (L長押し)", ReturnToTown);
-        menu += new MenuEntry("NPC消去 (十字キー上下)", NPCDisappear);
-        menu += new MenuEntry("座標移動 (スライドパッド)", CoordinateModifierCirclePad, SetCoordSpeed);
-        menu += new MenuEntry("特殊パッチ JPN (Start+上 / Y)", CustomPatchJPN);
-        menu += new MenuEntry("照明RGBカラー切替 JPN (L+左 / Y)", LightSwitchJPN, LightSwitchSettingsJPN);
-        menu += new MenuEntry(
-            "マルチ同期ブラックアウト 屋内/屋外 (R+B / Start+B解除)",
-            BlackScreenDiveCheat,
-            SetBlackScreenDelay,
-            "R+B (またはB) : 発動 (屋内・屋外・マルチ同期対応)\nStart + B : 強制解除\n設定アイコン : 時間設定 (2秒〜最大25分)・キー切替"
-        );
-    }
-
-    int main(void)
-    {
-        PluginMenu *menu = new PluginMenu("セッション V1", 1, 0, 0, "");
-        menu->SynchronizeWithFrame(true);
+{
+BackupOriginalValues();
+InstallPretendoAndAntiCrash();
+patchesInstalled = true;
+}
+}
+void InitMenu(PluginMenu &menu)
+{
+g_CameraEntry = new MenuEntry("カメラ操作 (A/B/X/Y)", CameraControl);
+menu += g_CameraEntry;
+menu += new MenuEntry("南の島へ移動 (R長押し)", GoToIsland);
+menu += new MenuEntry("村へ戻る (L長押し)", ReturnToTown);
+menu += new MenuEntry("NPC消去 (十字キー上下)", NPCDisappear);
+menu += new MenuEntry("座標移動 (スライドパッド)", CoordinateModifierCirclePad, SetCoordSpeed);
+menu += new MenuEntry("特殊パッチ JPN (Start+上 / Y)", CustomPatchJPN);
+menu += new MenuEntry("照明RGBカラー切替 JPN (L+左 / Y)", LightSwitchJPN, LightSwitchSettingsJPN);
+menu += new MenuEntry(
+"ブラックアウト 屋内/屋外/ソロ/マルチ (R+B / Start+B解除)",
+BlackScreenDiveCheat,
+SetBlackScreenDelay,
+"R+B (またはB) : 発動 (ソロ・マルチ・屋内・屋外対応)\nStart + B : 強制解除\n設定アイコン : 時間設定 (2秒〜最大25分)・キー切替"
+);
+}
+int main(void)
+{
+PluginMenu *menu = new PluginMenu("セッション V1", 1, 0, 0, "");
+menu->SynchronizeWithFrame(true);
 menu->Callback(OnProcessStart);
 InitMenu(*menu);
 menu->Run();
