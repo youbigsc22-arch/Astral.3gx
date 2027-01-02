@@ -249,8 +249,8 @@ namespace CTRPluginFramework
         BackupOriginalValues();
         InstallPretendoAndAntiCrash();
         InitMenu(*menu);
-menu->Run();
-RestoreOriginalValues();
-return 0;
-}
-}
+     menu->Run();
+        RestoreOriginalValues();
+     return 0;
+    }
+    }
