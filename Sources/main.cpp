@@ -1,6 +1,8 @@
 #include <3ds.h>
 #include "csvc.h"
 #include <CTRPluginFramework.hpp>
+#include <vector>
+#include <string>
 
 namespace CTRPluginFramework
 {
@@ -12,6 +14,9 @@ namespace CTRPluginFramework
     static float g_CoordSpeed = 8.0f;
     static u32 orig_61A2F8 = 0, orig_75DFD0 = 0, orig_6E63F4 = 0;
     static bool backupDone = false;
+    static u32 g_BlackScreenDelaySeconds = 0;
+    static bool g_RequireRButtonForBlackScreen = true;
+    static MenuEntry *g_CameraEntry = nullptr;
 
     void BackupOriginalValues(void)
     {
@@ -40,6 +45,7 @@ namespace CTRPluginFramework
     void CameraControl(MenuEntry *entry)
     {
         if (!entry->IsActivated() || !Process::CheckAddress(0x32018440)) return;
+        if (Controller::IsKeyDown(Key::R) || Controller::IsKeyDown(Key::Start)) return;
         if (Controller::IsKeyDown(Key::A)) Process::Write32(0x32018440, 0);
         else if (Controller::IsKeyDown(Key::B)) Process::Write32(0x32018440, 1);
         else if (Controller::IsKeyDown(Key::X)) Process::Write32(0x32018440, 2);
@@ -49,7 +55,7 @@ namespace CTRPluginFramework
     void GoToIsland(MenuEntry *entry)
     {
         if (!entry->IsActivated()) return;
-        if (Controller::IsKeyDown(Key::R) && Process::CheckAddress(0x32007978) && Process::CheckAddress(0x0061A2F8))
+        if (Controller::IsKeyDown(Key::R) && !Controller::IsKeyDown(Key::B) && Process::CheckAddress(0x32007978) && Process::CheckAddress(0x0061A2F8))
         {
             Process::Write32(0x32007978, 5);
             Process::Write32(0x0061A2F8, 0xE1A00000);
@@ -109,15 +115,128 @@ namespace CTRPluginFramework
         }
     }
 
+    void SetBlackScreenDelay(MenuEntry *entry)
+    {
+        const std::vector<std::string> options = {
+            "即時 (0秒)",
+            "5秒",
+            "15秒",
+            "30秒",
+            "1分 (60秒)",
+            "5分 (300秒)",
+            "10分 (600秒)",
+            "発動キー切替 (現在: R+B / B単独)"
+        };
+
+        const std::vector<u32> delays = {
+            0, 5, 15, 30, 60, 300, 600
+        };
+
+        Keyboard kb("ブラックアウト設定を選択してください :");
+        kb.Populate(options);
+
+        int choice = kb.Open();
+        if (choice >= 0 && choice < static_cast<int>(delays.size()))
+        {
+            g_BlackScreenDelaySeconds = delays[choice];
+            OSD::Notify("設定完了 : " + options[choice]);
+        }
+        else if (choice == 7)
+        {
+            g_RequireRButtonForBlackScreen = !g_RequireRButtonForBlackScreen;
+            OSD::Notify(g_RequireRButtonForBlackScreen ? "発動キー: R + B (カメラ競合防止)" : "発動キー: B 単独");
+        }
+    }
+
+    void BlackScreenDiveCheat(MenuEntry *entry)
+    {
+        static Clock timer;
+        static bool isBlackScreenActive = false;
+
+        if (!entry->IsActivated())
+        {
+            isBlackScreenActive = false;
+            return;
+        }
+
+        const u32 baseAddr = 0x33000000;
+        const u32 stateAddr = baseAddr + 0x00099F84;
+        const u32 actionAddr = baseAddr + 0x12C + 0x00099FE4;
+        const u32 screenAddr = baseAddr + 0x0009A70C;
+
+        if (!Process::CheckAddress(stateAddr) || !Process::CheckAddress(actionAddr) || !Process::CheckAddress(screenAddr))
+            return;
+
+        u32 playerState = 0;
+        if (!Process::Read32(stateAddr, playerState))
+            return;
+
+        if (Controller::IsKeysDown(Key::Start | Key::B))
+        {
+            if (isBlackScreenActive)
+            {
+                isBlackScreenActive = false;
+                OSD::Notify("ブラックアウトを解除しました");
+            }
+            return;
+        }
+
+        bool cameraActive = (g_CameraEntry != nullptr && g_CameraEntry->IsActivated());
+        bool triggerPressed = (g_RequireRButtonForBlackScreen || cameraActive)
+            ? Controller::IsKeysDown(Key::R | Key::B)
+            : Controller::IsKeyDown(Key::B);
+
+        if (playerState != 0xFFFFFFFF && playerState != 0)
+        {
+            if (triggerPressed)
+            {
+                Process::Write32(actionAddr, 0x06212100);
+
+                if (g_BlackScreenDelaySeconds > 0 && !isBlackScreenActive)
+                {
+                    timer.Restart();
+                    isBlackScreenActive = true;
+                }
+            }
+
+            if (g_BlackScreenDelaySeconds == 0)
+            {
+                Process::Write32(screenAddr, 0x00017233);
+            }
+            else if (isBlackScreenActive)
+            {
+                if (!timer.HasTimePassed(Seconds(static_cast<float>(g_BlackScreenDelaySeconds))))
+                {
+                    Process::Write32(screenAddr, 0x00017233);
+                }
+                else
+                {
+                    isBlackScreenActive = false;
+                }
+            }
+        }
+        else
+        {
+            isBlackScreenActive = false;
+        }
+    }
+
     void InitMenu(PluginMenu &menu)
     {
-        menu += new MenuEntry("カメラ操作 (A/B/X/Y)", CameraControl);
+        g_CameraEntry = new MenuEntry("カメラ操作 (A/B/X/Y)", CameraControl);
+        menu += g_CameraEntry;
         menu += new MenuEntry("南の島へ移動 (R長押し)", GoToIsland);
         menu += new MenuEntry("村へ戻る (L長押し)", ReturnToTown);
         menu += new MenuEntry("NPC消去 (十字キー上下)", NPCDisappear);
         menu += new MenuEntry("座標移動 (スライドパッド)", CoordinateModifierCirclePad, SetCoordSpeed);
         menu += new MenuEntry("特殊パッチ JPN (Start+上 / Y)", CustomPatchJPN);
         menu += new MenuEntry("照明RGBカラー切替 JPN (L+左 / Y)", LightSwitchJPN, LightSwitchSettingsJPN);
+        menu += new MenuEntry(
+            "素潜りブラックアウト 屋内/屋外 (R+B / Start+B解除)",
+            BlackScreenDiveCheat,
+            SetBlackScreenDelay,
+            "R+B (またはB) : 発動 (屋内・屋外対応)\nStart + B : 強制解除\n設定アイコン : 持続時間・キー切替"
+        );
     }
 
     int main(void)
@@ -129,6 +248,7 @@ namespace CTRPluginFramework
         InitMenu(*menu);
         menu->Run();
         RestoreOriginalValues();
+        delete menu;
         return 0;
     }
 }
