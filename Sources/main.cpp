@@ -40,25 +40,16 @@ namespace CTRPluginFramework
         backupDone = true;
     }
 
-    void RestoreOriginalValues(void)
+    void SafeCleanupOnExit(void)
     {
-        if (patchesInstalled)
-            DisablePretendoAndAntiCrash();
-        if (!backupDone) return;
-        if (orig_61A2F8 != 0 && Process::CheckAddress(0x0061A2F8)) Process::Write32(0x0061A2F8, orig_61A2F8);
-        if (orig_75DFD0 != 0 && Process::CheckAddress(0x0075DFD0)) Process::Write32(0x0075DFD0, orig_75DFD0);
-        if (orig_6E63F4 != 0 && Process::CheckAddress(0x006E63F4)) Process::Write32(0x006E63F4, orig_6E63F4);
-        if (Process::CheckAddress(0x005B3BA0) && Process::CheckAddress(0x005B3BBC) && Process::CheckAddress(0x005B5E90))
-        {
-            Process::Write32(0x005B3BA0, 0x0A00000D);
-            Process::Write32(0x005B3BBC, 0x0A000026);
-            Process::Write32(0x005B5E90, 0xE3A00000);
-        }
+        g_CameraEntry = nullptr;
+        patchesInstalled = false;
+        backupDone = false;
     }
 
     void CameraControl(MenuEntry *entry)
     {
-        if (!entry->IsActivated() || !IsGameReady() || !Process::CheckAddress(0x32018440)) return;
+        if (!entry || !entry->IsActivated() || !IsGameReady() || !Process::CheckAddress(0x32018440)) return;
         if (Controller::IsKeyDown(Key::R) || Controller::IsKeyDown(Key::Start)) return;
         if (Controller::IsKeyDown(Key::A)) Process::Write32(0x32018440, 0);
         else if (Controller::IsKeyDown(Key::B)) Process::Write32(0x32018440, 1);
@@ -68,7 +59,7 @@ namespace CTRPluginFramework
 
     void GoToIsland(MenuEntry *entry)
     {
-        if (!entry->IsActivated() || !IsGameReady()) return;
+        if (!entry || !entry->IsActivated() || !IsGameReady()) return;
         if (Controller::IsKeyDown(Key::R) && !Controller::IsKeyDown(Key::B) && Process::CheckAddress(0x32007978) && Process::CheckAddress(0x0061A2F8))
         {
             Process::Write32(0x32007978, 5);
@@ -78,7 +69,7 @@ namespace CTRPluginFramework
 
     void ReturnToTown(MenuEntry *entry)
     {
-        if (!entry->IsActivated() || !IsGameReady()) return;
+        if (!entry || !entry->IsActivated() || !IsGameReady()) return;
         if (Controller::IsKeyDown(Key::L) && Process::CheckAddress(0x32007978) && Process::CheckAddress(0x0075DFD0))
         {
             Process::Write32(0x32007978, 7);
@@ -88,14 +79,14 @@ namespace CTRPluginFramework
 
     void NPCDisappear(MenuEntry *entry)
     {
-        if (!entry->IsActivated() || !IsGameReady() || !Process::CheckAddress(0x006E63F4)) return;
+        if (!entry || !entry->IsActivated() || !IsGameReady() || !Process::CheckAddress(0x006E63F4)) return;
         if (Controller::IsKeyDown(Key::DPadUp)) Process::Write32(0x006E63F4, 0xE3A0101B);
         else if (Controller::IsKeyDown(Key::DPadDown)) Process::Write32(0x006E63F4, 0xE3A0104C);
     }
 
     void CoordinateModifierCirclePad(MenuEntry *entry)
     {
-        if (!entry->IsActivated() || !IsGameReady()) return;
+        if (!entry || !entry->IsActivated() || !IsGameReady()) return;
         u32 ptr = 0;
         if (!Process::Read32(0x00AA7994, ptr) || ptr < 0x08000000 || ptr > 0x40000000 || !Process::CheckAddress(ptr + 0x1C)) return;
         float val = 0.0f;
@@ -114,7 +105,7 @@ namespace CTRPluginFramework
 
     void CustomPatchJPN(MenuEntry *entry)
     {
-        if (!entry->IsActivated() || !IsGameReady() || !Process::CheckAddress(0x005B3BA0) || !Process::CheckAddress(0x005B3BBC) || !Process::CheckAddress(0x005B5E90)) return;
+        if (!entry || !entry->IsActivated() || !IsGameReady() || !Process::CheckAddress(0x005B3BA0) || !Process::CheckAddress(0x005B3BBC) || !Process::CheckAddress(0x005B5E90)) return;
         if (Controller::IsKeysDown(Key::Start | Key::DPadUp))
         {
             Process::Write32(0x005B3BA0, 0xE1A00000);
@@ -184,7 +175,7 @@ namespace CTRPluginFramework
         static Clock timer;
         static bool isBlackScreenActive = false;
 
-        if (!entry->IsActivated() || !IsGameReady())
+        if (!entry || !entry->IsActivated() || !IsGameReady())
         {
             isBlackScreenActive = false;
             return;
@@ -192,14 +183,20 @@ namespace CTRPluginFramework
 
         u32 playerPtr = 0;
         if (!Process::Read32(0x00AA7994, playerPtr) || playerPtr < 0x30000000 || playerPtr > 0x38000000)
+        {
+            isBlackScreenActive = false;
             return;
+        }
 
         const u32 animIdAddr = playerPtr + 0x1A4;
         const u32 subAnimAddr = playerPtr + 0x8CC;
         const u32 networkSyncAddr = playerPtr + 0x1A8;
 
         if (!Process::CheckAddress(animIdAddr) || !Process::CheckAddress(subAnimAddr) || !Process::CheckAddress(networkSyncAddr))
+        {
+            isBlackScreenActive = false;
             return;
+        }
 
         if (Controller::IsKeysDown(Key::Start | Key::B))
         {
@@ -263,22 +260,23 @@ namespace CTRPluginFramework
         menu += new MenuEntry("座標移動 (スライドパッド)", CoordinateModifierCirclePad, SetCoordSpeed);
         menu += new MenuEntry("特殊パッチ JPN (Start+上 / Y)", CustomPatchJPN);
         menu += new MenuEntry("照明RGBカラー切替 JPN (L+左 / Y)", LightSwitchJPN, LightSwitchSettingsJPN);
-menu += new MenuEntry(
-"マルチ同期ブラックアウト 屋内/屋外 (R+B / Start+B解除)",
-BlackScreenDiveCheat,
-SetBlackScreenDelay,
-"R+B (またはB) : 発動 (屋内・屋外・マルチ同期対応)\nStart + B : 強制解除\n設定アイコン : 時間設定 (2秒〜最大25分)・キー切替"
-);
-}
-int main(void)
-{
-PluginMenu *menu = new PluginMenu("セッション V1", 1, 0, 0, "");
+        menu += new MenuEntry(
+            "マルチ同期ブラックアウト 屋内/屋外 (R+B / Start+B解除)",
+            BlackScreenDiveCheat,
+            SetBlackScreenDelay,
+            "R+B (またはB) : 発動 (屋内・屋外・マルチ同期対応)\nStart + B : 強制解除\n設定アイコン : 時間設定 (2秒〜最大25分)・キー切替"
+        );
+    }
+
+    int main(void)
+    {
+        PluginMenu *menu = new PluginMenu("セッション V1", 1, 0, 0, "");
 menu->SynchronizeWithFrame(true);
 menu->Callback(OnProcessStart);
+Process::OnProcessExit = SafeCleanupOnExit;
 InitMenu(*menu);
 menu->Run();
-RestoreOriginalValues();
-delete menu;
+SafeCleanupOnExit();
 return 0;
 }
 }
