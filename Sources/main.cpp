@@ -15,7 +15,7 @@ namespace CTRPluginFramework
     static u32 orig_61A2F8 = 0, orig_75DFD0 = 0, orig_6E63F4 = 0;
     static bool backupDone = false;
     static bool patchesInstalled = false;
-    static u32 g_BlackScreenDelaySeconds = 0;
+    static u32 g_BlackScreenDelaySeconds = 2;
     static bool g_RequireRButtonForBlackScreen = true;
     static MenuEntry *g_CameraEntry = nullptr;
 
@@ -132,21 +132,24 @@ namespace CTRPluginFramework
     void SetBlackScreenDelay(MenuEntry *entry)
     {
         const std::vector<std::string> options = {
-            "即時 (0秒)",
-            "5秒",
+            "2秒 (デフォルト)",
             "15秒",
             "30秒",
             "1分 (60秒)",
             "5分 (300秒)",
             "10分 (600秒)",
-            "発動キー切替 (現在: R+B / B単独)"
+            "15分 (900秒)",
+            "20分 (1200秒)",
+            "25分 (1500秒 - 最大)",
+            "カスタム入力 (1〜25分)",
+            "発動キー切替 (R+B / B単独)"
         };
 
         const std::vector<u32> delays = {
-            0, 5, 15, 30, 60, 300, 600
+            2, 15, 30, 60, 300, 600, 900, 1200, 1500
         };
 
-        Keyboard kb("ブラックアウト設定を選択してください :");
+        Keyboard kb("ブラックアウト時間を選択 (最大25分) :");
         kb.Populate(options);
 
         int choice = kb.Open();
@@ -155,10 +158,24 @@ namespace CTRPluginFramework
             g_BlackScreenDelaySeconds = delays[choice];
             OSD::Notify("設定完了 : " + options[choice]);
         }
-        else if (choice == 7)
+        else if (choice == 9)
+        {
+            Keyboard numKb("分数を入力してください (1〜25) :");
+            u32 mins = 1;
+            if (numKb.Open(mins) == 0 && mins >= 1 && mins <= 25)
+            {
+                g_BlackScreenDelaySeconds = mins * 60;
+                OSD::Notify("設定完了 : " + std::to_string(mins) + "分");
+            }
+            else
+            {
+                OSD::Notify("1〜25の間で入力してください");
+            }
+        }
+        else if (choice == 10)
         {
             g_RequireRButtonForBlackScreen = !g_RequireRButtonForBlackScreen;
-            OSD::Notify(g_RequireRButtonForBlackScreen ? "発動キー: R + B (カメラ競合防止)" : "発動キー: B 単独");
+            OSD::Notify(g_RequireRButtonForBlackScreen ? "発動キー: R + B" : "発動キー: B 単独");
         }
     }
 
@@ -166,24 +183,22 @@ namespace CTRPluginFramework
     {
         static Clock timer;
         static bool isBlackScreenActive = false;
-        static bool keyWasPressed = false;
 
         if (!entry->IsActivated() || !IsGameReady())
         {
             isBlackScreenActive = false;
-            keyWasPressed = false;
             return;
         }
 
-        const u32 baseAddr = 0x33000000;
-        const u32 stateAddr = baseAddr + 0x00099F84;
-        const u32 screenAddr = baseAddr + 0x0009A70C;
-
-        if (!Process::CheckAddress(stateAddr) || !Process::CheckAddress(screenAddr))
+        u32 playerPtr = 0;
+        if (!Process::Read32(0x00AA7994, playerPtr) || playerPtr < 0x30000000 || playerPtr > 0x38000000)
             return;
 
-        u32 playerState = 0;
-        if (!Process::Read32(stateAddr, playerState))
+        const u32 animIdAddr = playerPtr + 0x1A4;
+        const u32 subAnimAddr = playerPtr + 0x8CC;
+        const u32 networkSyncAddr = playerPtr + 0x1A8;
+
+        if (!Process::CheckAddress(animIdAddr) || !Process::CheckAddress(subAnimAddr) || !Process::CheckAddress(networkSyncAddr))
             return;
 
         if (Controller::IsKeysDown(Key::Start | Key::B))
@@ -191,6 +206,8 @@ namespace CTRPluginFramework
             if (isBlackScreenActive)
             {
                 isBlackScreenActive = false;
+                Process::Write16(animIdAddr, 0x0000);
+                Process::Write16(subAnimAddr, 0x0000);
                 OSD::Notify("ブラックアウトを解除しました");
             }
             return;
@@ -201,42 +218,28 @@ namespace CTRPluginFramework
             ? Controller::IsKeysDown(Key::R | Key::B)
             : Controller::IsKeyDown(Key::B);
 
-        if (playerState != 0xFFFFFFFF && playerState != 0)
+        if (triggerPressed && !isBlackScreenActive)
         {
-            if (triggerPressed && !keyWasPressed)
-            {
-                keyWasPressed = true;
-                if (g_BlackScreenDelaySeconds > 0)
-                {
-                    timer.Restart();
-                    isBlackScreenActive = true;
-                }
-                else
-                {
-                    Process::Write32(screenAddr, 0x00017233);
-                }
-            }
-            else if (!triggerPressed)
-            {
-                keyWasPressed = false;
-            }
-
-            if (g_BlackScreenDelaySeconds > 0 && isBlackScreenActive)
-            {
-                if (!timer.HasTimePassed(Seconds(static_cast<float>(g_BlackScreenDelaySeconds))))
-                {
-                    Process::Write32(screenAddr, 0x00017233);
-                }
-                else
-                {
-                    isBlackScreenActive = false;
-                }
-            }
+            timer.Restart();
+            isBlackScreenActive = true;
+            OSD::Notify("マルチ同期ブラックアウト開始");
         }
-        else
+
+        if (isBlackScreenActive)
         {
-            isBlackScreenActive = false;
-            keyWasPressed = false;
+            if (!timer.HasTimePassed(Seconds(static_cast<float>(g_BlackScreenDelaySeconds))))
+            {
+                Process::Write16(animIdAddr, 0x2100);
+                Process::Write16(subAnimAddr, 0x7233);
+                Process::Write8(networkSyncAddr, 0x06);
+            }
+            else
+            {
+                isBlackScreenActive = false;
+                Process::Write16(animIdAddr, 0x0000);
+                Process::Write16(subAnimAddr, 0x0000);
+                OSD::Notify("ブラックアウト終了");
+            }
         }
     }
 
@@ -260,17 +263,16 @@ namespace CTRPluginFramework
         menu += new MenuEntry("座標移動 (スライドパッド)", CoordinateModifierCirclePad, SetCoordSpeed);
         menu += new MenuEntry("特殊パッチ JPN (Start+上 / Y)", CustomPatchJPN);
         menu += new MenuEntry("照明RGBカラー切替 JPN (L+左 / Y)", LightSwitchJPN, LightSwitchSettingsJPN);
-        menu += new MenuEntry(
-            "素潜りブラックアウト 屋内/屋外 (R+B / Start+B解除)",
-            BlackScreenDiveCheat,
-            SetBlackScreenDelay,
-            "R+B (またはB) : 発動 (屋内・屋外対応)\nStart + B : 強制解除\n設定アイコン : 持続時間・キー切替"
-        );
-    }
-
-    int main(void)
-    {
-        PluginMenu *menu = new PluginMenu("セッション V1", 1, 0, 0, "");
+menu += new MenuEntry(
+"マルチ同期ブラックアウト 屋内/屋外 (R+B / Start+B解除)",
+BlackScreenDiveCheat,
+SetBlackScreenDelay,
+"R+B (またはB) : 発動 (屋内・屋外・マルチ同期対応)\nStart + B : 強制解除\n設定アイコン : 時間設定 (2秒〜最大25分)・キー切替"
+);
+}
+int main(void)
+{
+PluginMenu *menu = new PluginMenu("セッション V1", 1, 0, 0, "");
 menu->SynchronizeWithFrame(true);
 menu->Callback(OnProcessStart);
 InitMenu(*menu);
