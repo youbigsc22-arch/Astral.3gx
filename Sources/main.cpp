@@ -4,7 +4,7 @@
 #include <vector>
 #include <string>
 
-namespace CTRPluginFramework 
+namespace CTRPluginFramework
 {
     void InstallPretendoAndAntiCrash(void);
     void DisablePretendoAndAntiCrash(void);
@@ -14,9 +14,22 @@ namespace CTRPluginFramework
     static float g_CoordSpeed = 8.0f;
     static u32 orig_61A2F8 = 0, orig_75DFD0 = 0, orig_6E63F4 = 0;
     static bool backupDone = false;
+    static bool patchesInstalled = false;
     static u32 g_BlackScreenDelaySeconds = 0;
     static bool g_RequireRButtonForBlackScreen = true;
     static MenuEntry *g_CameraEntry = nullptr;
+
+    bool IsGameReady(void)
+    {
+        if (!Process::CheckAddress(0x00AA7994))
+            return false;
+
+        u32 ptr = 0;
+        if (!Process::Read32(0x00AA7994, ptr))
+            return false;
+
+        return (ptr >= 0x08000000 && ptr < 0x40000000 && Process::CheckAddress(ptr));
+    }
 
     void BackupOriginalValues(void)
     {
@@ -29,7 +42,8 @@ namespace CTRPluginFramework
 
     void RestoreOriginalValues(void)
     {
-        DisablePretendoAndAntiCrash();
+        if (patchesInstalled)
+            DisablePretendoAndAntiCrash();
         if (!backupDone) return;
         if (orig_61A2F8 != 0 && Process::CheckAddress(0x0061A2F8)) Process::Write32(0x0061A2F8, orig_61A2F8);
         if (orig_75DFD0 != 0 && Process::CheckAddress(0x0075DFD0)) Process::Write32(0x0075DFD0, orig_75DFD0);
@@ -44,7 +58,7 @@ namespace CTRPluginFramework
 
     void CameraControl(MenuEntry *entry)
     {
-        if (!entry->IsActivated() || !Process::CheckAddress(0x32018440)) return;
+        if (!entry->IsActivated() || !IsGameReady() || !Process::CheckAddress(0x32018440)) return;
         if (Controller::IsKeyDown(Key::R) || Controller::IsKeyDown(Key::Start)) return;
         if (Controller::IsKeyDown(Key::A)) Process::Write32(0x32018440, 0);
         else if (Controller::IsKeyDown(Key::B)) Process::Write32(0x32018440, 1);
@@ -54,7 +68,7 @@ namespace CTRPluginFramework
 
     void GoToIsland(MenuEntry *entry)
     {
-        if (!entry->IsActivated()) return;
+        if (!entry->IsActivated() || !IsGameReady()) return;
         if (Controller::IsKeyDown(Key::R) && !Controller::IsKeyDown(Key::B) && Process::CheckAddress(0x32007978) && Process::CheckAddress(0x0061A2F8))
         {
             Process::Write32(0x32007978, 5);
@@ -64,7 +78,7 @@ namespace CTRPluginFramework
 
     void ReturnToTown(MenuEntry *entry)
     {
-        if (!entry->IsActivated()) return;
+        if (!entry->IsActivated() || !IsGameReady()) return;
         if (Controller::IsKeyDown(Key::L) && Process::CheckAddress(0x32007978) && Process::CheckAddress(0x0075DFD0))
         {
             Process::Write32(0x32007978, 7);
@@ -74,14 +88,14 @@ namespace CTRPluginFramework
 
     void NPCDisappear(MenuEntry *entry)
     {
-        if (!entry->IsActivated() || !Process::CheckAddress(0x006E63F4)) return;
+        if (!entry->IsActivated() || !IsGameReady() || !Process::CheckAddress(0x006E63F4)) return;
         if (Controller::IsKeyDown(Key::DPadUp)) Process::Write32(0x006E63F4, 0xE3A0101B);
         else if (Controller::IsKeyDown(Key::DPadDown)) Process::Write32(0x006E63F4, 0xE3A0104C);
     }
 
     void CoordinateModifierCirclePad(MenuEntry *entry)
     {
-        if (!entry->IsActivated() || !Process::CheckAddress(0x00AA7994)) return;
+        if (!entry->IsActivated() || !IsGameReady()) return;
         u32 ptr = 0;
         if (!Process::Read32(0x00AA7994, ptr) || ptr < 0x08000000 || ptr > 0x40000000 || !Process::CheckAddress(ptr + 0x1C)) return;
         float val = 0.0f;
@@ -100,7 +114,7 @@ namespace CTRPluginFramework
 
     void CustomPatchJPN(MenuEntry *entry)
     {
-        if (!entry->IsActivated() || !Process::CheckAddress(0x005B3BA0) || !Process::CheckAddress(0x005B3BBC) || !Process::CheckAddress(0x005B5E90)) return;
+        if (!entry->IsActivated() || !IsGameReady() || !Process::CheckAddress(0x005B3BA0) || !Process::CheckAddress(0x005B3BBC) || !Process::CheckAddress(0x005B5E90)) return;
         if (Controller::IsKeysDown(Key::Start | Key::DPadUp))
         {
             Process::Write32(0x005B3BA0, 0xE1A00000);
@@ -152,19 +166,20 @@ namespace CTRPluginFramework
     {
         static Clock timer;
         static bool isBlackScreenActive = false;
+        static bool keyWasPressed = false;
 
-        if (!entry->IsActivated())
+        if (!entry->IsActivated() || !IsGameReady())
         {
             isBlackScreenActive = false;
+            keyWasPressed = false;
             return;
         }
 
         const u32 baseAddr = 0x33000000;
         const u32 stateAddr = baseAddr + 0x00099F84;
-        const u32 actionAddr = baseAddr + 0x12C + 0x00099FE4;
         const u32 screenAddr = baseAddr + 0x0009A70C;
 
-        if (!Process::CheckAddress(stateAddr) || !Process::CheckAddress(actionAddr) || !Process::CheckAddress(screenAddr))
+        if (!Process::CheckAddress(stateAddr) || !Process::CheckAddress(screenAddr))
             return;
 
         u32 playerState = 0;
@@ -188,22 +203,25 @@ namespace CTRPluginFramework
 
         if (playerState != 0xFFFFFFFF && playerState != 0)
         {
-            if (triggerPressed)
+            if (triggerPressed && !keyWasPressed)
             {
-                Process::Write32(actionAddr, 0x06212100);
-
-                if (g_BlackScreenDelaySeconds > 0 && !isBlackScreenActive)
+                keyWasPressed = true;
+                if (g_BlackScreenDelaySeconds > 0)
                 {
                     timer.Restart();
                     isBlackScreenActive = true;
                 }
+                else
+                {
+                    Process::Write32(screenAddr, 0x00017233);
+                }
+            }
+            else if (!triggerPressed)
+            {
+                keyWasPressed = false;
             }
 
-            if (g_BlackScreenDelaySeconds == 0)
-            {
-                Process::Write32(screenAddr, 0x00017233);
-            }
-            else if (isBlackScreenActive)
+            if (g_BlackScreenDelaySeconds > 0 && isBlackScreenActive)
             {
                 if (!timer.HasTimePassed(Seconds(static_cast<float>(g_BlackScreenDelaySeconds))))
                 {
@@ -218,6 +236,17 @@ namespace CTRPluginFramework
         else
         {
             isBlackScreenActive = false;
+            keyWasPressed = false;
+        }
+    }
+
+    void OnProcessStart(void)
+    {
+        if (!patchesInstalled && IsGameReady())
+        {
+            BackupOriginalValues();
+            InstallPretendoAndAntiCrash();
+            patchesInstalled = true;
         }
     }
 
@@ -242,13 +271,12 @@ namespace CTRPluginFramework
     int main(void)
     {
         PluginMenu *menu = new PluginMenu("セッション V1", 1, 0, 0, "");
-        menu->SynchronizeWithFrame(true);
-        BackupOriginalValues();
-        InstallPretendoAndAntiCrash();
-        InitMenu(*menu);
-        menu->Run();
-        RestoreOriginalValues();
-        delete menu;
-        return 0;
-    }
+menu->SynchronizeWithFrame(true);
+menu->Callback(OnProcessStart);
+InitMenu(*menu);
+menu->Run();
+RestoreOriginalValues();
+delete menu;
+return 0;
+}
 }
