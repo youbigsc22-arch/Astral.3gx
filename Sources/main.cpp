@@ -271,9 +271,8 @@ namespace CTRPluginFramework
     int main(void)
     {
         PluginMenu *menu = new PluginMenu("セッション V1", 1, 0, 0, "");
-menu->SynchronizeWithFrame(true);
+        menu->SynchronizeWithFrame(true);
 menu->Callback(OnProcessStart);
-Process::OnProcessExit = SafeCleanupOnExit;
 InitMenu(*menu);
 menu->Run();
 SafeCleanupOnExit();
